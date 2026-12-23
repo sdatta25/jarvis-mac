@@ -16,12 +16,14 @@ It can't write code, build apps or work in the background.
 
 ## What you need
 
+This list is for the Mac. On Windows, see [Set it up on Windows](#set-it-up-on-windows): the code has to be converted first.
+
 - A Mac. It was built and tested on one Apple silicon MacBook Air running macOS 27; other Macs may need tweaks.
 - A free [Google Gemini API key](https://aistudio.google.com/apikey) (no card needed)
 - Optional: a free [Fish Audio](https://fish.audio) key for a better voice. Without one, JARVIS uses a voice built into your Mac.
 - Optional: Google Chrome, which shows the dashboard in its own window. Without it, the dashboard opens in your default browser.
 
-## Set it up
+## Set it up on a Mac
 
 **1. Download it.** Put it somewhere it can stay, because the app remembers the folder.
 
@@ -44,6 +46,80 @@ cd ~/jarvis-mac && ./setup_permissions.sh
 **4. Quit Terminal (⌘Q), then open Jarvis** from Spotlight (⌘Space, type "Jarvis"). The first start takes a little longer. Drag it to your Dock to keep it there.
 
 For email, your account has to be added in the Mac's Mail app. For WhatsApp, you need the WhatsApp desktop app.
+
+## Set it up on Windows
+
+**The code in this repo only runs on a Mac.** It uses Mac-only parts, such as AppleScript, the Messages app and Mac voices, so it won't start on Windows as it is. The steps below mirror the Mac setup, with one extra step: having an AI coding tool, such as Claude Code, convert those parts. This conversion hasn't been tested, so expect some back and forth.
+
+You need Windows 10 or 11, a free [Gemini API key](https://aistudio.google.com/apikey) and, optionally, a [Fish Audio](https://fish.audio) key.
+
+**1. Download it.** Open PowerShell and install Git and uv, which runs JARVIS and its Python:
+
+```powershell
+winget install --id Git.Git -e
+winget install --id astral-sh.uv -e
+```
+
+Close PowerShell, open it again, then run:
+
+```powershell
+git clone https://github.com/sdatta25/jarvis-mac.git "$HOME\jarvis"
+```
+
+**2. Add your keys.** This replaces `install.sh`. Paste your Gemini key after `GEMINI_API_KEY=`, add your Fish Audio key if you have one, and save.
+
+```powershell
+cd "$HOME\jarvis"
+Copy-Item .env.example .env
+Copy-Item hud_data.example.json hud_data.json
+notepad .env
+```
+
+**3. Convert the Mac-only parts.** Open the `jarvis` folder in your AI coding tool and paste this:
+
+```text
+Make this Mac voice assistant run on Windows 10/11. Read README.md and all the code first.
+Never print, upload or commit my .env file.
+
+Keep the same: the dashboard (hud.html), wake word, Gemini, Fish Audio, languages, memory,
+and asking me before anything is sent.
+
+Replace the Mac-only parts:
+- pyobjc-framework-Contacts: install it only on macOS. Keep contacts in a local contacts.json
+  that git ignores.
+- say, afplay and the volume control: use Windows voices, audio playback and volume.
+- AppleScript for email, calendar and reminders: use Outlook if I have it. Otherwise ask me
+  what I use.
+- WhatsApp: open the chat in the Windows WhatsApp app with the message filled in, then press
+  Enter only if WhatsApp is the window in front.
+- iMessage: Windows can't send or read iMessages, so remove those tools and the Texts panel.
+- Notifications, battery, file search, opening apps and music controls: use the Windows versions.
+- Date formats like %-I don't work on Windows. Replace them.
+- install.sh, setup_permissions.sh and Jarvis.app: write install.ps1 and make a Start menu
+  shortcut called Jarvis.
+
+Tell the assistant's own instructions in jarvis.py which tools exist on Windows, so it never
+claims to do something it can't. Test each part, and tell me what you couldn't test.
+```
+
+**4. Give it permission.** In **Settings > Privacy & security > Microphone**, turn on microphone access and **Let desktop apps access your microphone**.
+
+**5. Start it.** Open Jarvis from the Start menu if the conversion made a shortcut, or run:
+
+```powershell
+cd "$HOME\jarvis"
+uv run jarvis.py
+```
+
+### What to expect on Windows
+
+| Feature | On Windows |
+|---|---|
+| Dashboard, wake word, typing, languages, memory, web search, weather | Same code, once step 3 has it starting |
+| Voice | Fish Audio works the same way. The free backup needs a Windows voice. |
+| WhatsApp, opening apps and files, battery, music, notifications | Needs converting in step 3 |
+| Email, calendar, reminders | Needs converting, and depends on which apps you use |
+| iMessage | Not possible |
 
 ## Using it
 
