@@ -1,0 +1,27 @@
+{
+  "title": "J.A.R.V.I.S.",
+  "weather": { "lat": null, "lon": null, "unit": "fahrenheit" },
+  "about": "Write a few sentences about yourself here: what you do, what you're working on, what you like. JARVIS reads this.",
+  "today": {
+    "focus": "Set today's focus: say \"Jarvis, my focus today is...\"",
+    "tasks": [
+      { "text": "Say \"Jarvis, add a task: ...\"", "done": false },
+      { "text": "Say \"Jarvis, my home city is ...\"", "done": false }
+    ]
+  },
+  "pipeline": {
+    "title": "Projects",
+    "tag": "Status",
+    "items": [
+      { "name": "Your first project", "status": "Building" },
+      { "name": "Your second project", "status": "Active" }
+    ]
+  },
+  "goal": {
+    "title": "Big goal",
+    "steps": [
+      { "text": "Install JARVIS", "done": true },
+      { "text": "Edit hud_data.json to make this yours", "done": false }
+    ]
+  }
+}

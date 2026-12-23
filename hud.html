@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS HUD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #03070c;
+    --panel: rgba(8, 22, 34, 0.55);
+    --line: rgba(25, 195, 255, 0.28);
+    --cyan: #19c3ff;
+    --cyan-dim: rgba(25, 195, 255, 0.55);
+    --text: #d8f3ff;
+    --muted: #5d8aa3;
+    --green: #2bff9a;
+    --yellow: #ffd23f;
+    --red: #ff5470;
+    --mono: "Share Tech Mono", ui-monospace, monospace;
+    --display: "Orbitron", "Share Tech Mono", sans-serif;
+    --body: "Rajdhani", "Helvetica Neue", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: radial-gradient(ellipse at center, #071522 0%, var(--bg) 70%);
+    color: var(--text);
+    font-family: var(--body);
+    overflow: hidden;
+    cursor: default;
+  }
+  /* faint scan lines */
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0 1px, transparent 1px 3px);
+  }
+
+  .hud {
+    display: grid;
+    grid-template-columns: minmax(250px, 26vw) minmax(300px, 1fr) minmax(260px, 28vw);
+    grid-template-rows: auto 1fr;
+    gap: 18px 28px;
+    height: 100vh;
+    padding: 22px 30px;
+  }
+
+  /* ---------- top bar ---------- */
+  .brand { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-size: 13px; letter-spacing: 4px; color: var(--cyan); }
+  .brand .dot { width: 10px; height: 10px; border: 1px solid var(--cyan); transform: rotate(45deg); }
+  .status-bar { justify-self: center; align-self: center; font-family: var(--display); font-size: 13px; letter-spacing: 4px; color: var(--cyan); display: flex; gap: 30px; }
+  .status-bar .live::before { content: "● "; }
+  .status-bar .timer { color: var(--muted); }
+  .clock { justify-self: end; text-align: right; font-family: var(--display); letter-spacing: 2px; color: var(--cyan); }
+  .clock .time { font-size: 34px; font-weight: 700; color: var(--text); }
+  .clock .ampm { font-size: 13px; color: var(--cyan); margin-left: 4px; }
+  .clock .date { font-size: 12px; margin-left: 10px; }
+  .clock .wx { font-size: 12px; margin-top: 4px; color: var(--cyan-dim); }
+
+  /* ---------- panels ---------- */
+  .col { display: flex; flex-direction: column; gap: 18px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+  .panel {
+    position: relative;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-top: 2px solid var(--cyan);
+    padding: 14px 16px 16px;
+    min-height: 0;
+  }
+  .panel::before, .panel::after {
+    content: ""; position: absolute; width: 12px; height: 12px; border-color: var(--cyan); border-style: solid;
+  }
+  .panel::before { left: -1px; bottom: -1px; border-width: 0 0 2px 2px; }
+  .panel::after  { right: -1px; bottom: -1px; border-width: 0 2px 2px 0; }
+  .panel-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+  .panel-title { font-family: var(--display); font-weight: 700; font-size: 12px; letter-spacing: 3px; color: var(--cyan); }
+  .panel-tag { font-family: var(--mono); font-size: 10px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; }
+  .grow { flex: 1 0 auto; }
+  .panel { flex: 0 0 auto; }
+  .clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .col .panel .row { min-width: 0; }
+
+  .focus { font-size: 17px; font-weight: 600; line-height: 1.25; margin-bottom: 12px; }
+  .label { font-family: var(--mono); font-size: 10px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; margin: 10px 0 6px; }
+
+  .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.25; margin: 7px 0; }
+  .check .box { flex: none; width: 13px; height: 13px; border: 1px solid var(--cyan-dim); margin-top: 3px; }
+  .check.done .box { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .check.done .txt { color: var(--muted); text-decoration: line-through; }
+  .check .frac { font-family: var(--mono); font-size: 12px; color: var(--cyan); flex: none; margin-top: 1px; }
+
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px dashed rgba(25,195,255,0.1); font-size: 14px; }
+  .row:last-child { border-bottom: 0; }
+  .badge { font-family: var(--mono); font-size: 9.5px; letter-spacing: 1.5px; padding: 2px 7px; border: 1px solid; text-transform: uppercase; white-space: nowrap; }
+  .badge.cyan   { color: var(--cyan);   border-color: var(--cyan);   background: rgba(25,195,255,0.08); }
+  .badge.green  { color: var(--green);  border-color: var(--green);  background: rgba(43,255,154,0.08); }
+  .badge.yellow { color: var(--yellow); border-color: var(--yellow); background: rgba(255,210,63,0.08); }
+  .badge.red    { color: var(--red);    border-color: var(--red);    background: rgba(255,84,112,0.08); }
+
+  .list-item { display: flex; gap: 10px; font-size: 14px; margin: 6px 0; }
+  .list-item .n { font-family: var(--mono); color: var(--cyan); font-size: 12px; }
+
+  .stat-label { font-family: var(--mono); font-size: 10px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; }
+  .stat-value { font-family: var(--display); font-size: 34px; font-weight: 900; margin: 2px 0; text-shadow: 0 0 14px rgba(25,195,255,0.45); }
+  .stat-note { font-family: var(--mono); font-size: 11px; color: var(--cyan-dim); margin-bottom: 12px; }
+
+  .video { margin-bottom: 14px; }
+  .video-head { display: flex; justify-content: space-between; font-size: 16px; font-weight: 600; }
+  .video-head .tot { font-family: var(--display); font-size: 15px; }
+  .plat { display: grid; grid-template-columns: 26px 1fr 64px; align-items: center; gap: 8px; margin-top: 4px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .plat .bar { height: 4px; background: rgba(25,195,255,0.12); }
+  .plat .bar i { display: block; height: 100%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .plat .v { text-align: right; color: var(--cyan); }
+
+  .progress { margin-top: 14px; height: 4px; background: rgba(25,195,255,0.12); }
+  .progress i { display: block; height: 100%; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); transition: width .6s; }
+  .progress-label { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; letter-spacing: 2px; color: var(--muted); margin-top: 6px; }
+
+  /* ---------- center reactor ---------- */
+  .center { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
+  .reactor { position: relative; width: min(46vh, 34vw); aspect-ratio: 1; cursor: pointer; }
+  .reactor svg { width: 100%; height: 100%; overflow: visible; }
+  .ring { transform-origin: 300px 300px; stroke: var(--cyan); fill: none; }
+  .spin-cw  { animation: spin var(--d, 30s) linear infinite; }
+  .spin-ccw { animation: spin var(--d, 30s) linear infinite reverse; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .glow { filter: drop-shadow(0 0 6px var(--cyan)); }
+  .core-label { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+  .core-label .state { font-family: var(--display); font-weight: 900; font-size: clamp(18px, 2.6vw, 34px); letter-spacing: 6px; color: var(--text); text-shadow: 0 0 16px var(--cyan); }
+  .core-label .sub { font-family: var(--mono); font-size: 12px; letter-spacing: 3px; color: var(--cyan); margin-top: 6px; }
+
+  /* state-driven animation speeds/colors */
+  body.idle      { --speed: 1; }
+  body.listening { --cyan: #2bffc6; --cyan-dim: rgba(43,255,198,0.55); --line: rgba(43,255,198,0.3); }
+  body.thinking .spin-cw, body.thinking .spin-ccw { animation-duration: calc(var(--d) / 5); }
+  body.transcribing .spin-cw, body.transcribing .spin-ccw { animation-duration: calc(var(--d) / 3); }
+  body.speaking .reactor { animation: pulse 0.9s ease-in-out infinite; }
+  body.listening .reactor { animation: pulse 1.6s ease-in-out infinite; }
+  body.offline { --cyan: #4a6272; --cyan-dim: rgba(74,98,114,0.55); --line: rgba(74,98,114,0.3); }
+  body.offline .spin-cw, body.offline .spin-ccw { animation-play-state: paused; }
+  body.error { --cyan: #ff5470; --cyan-dim: rgba(255,84,112,0.55); }
+  @keyframes pulse { 50% { transform: scale(1.035); filter: brightness(1.35); } }
+
+  .exchange { width: min(640px, 100%); margin-top: 24px; font-size: 17px; }
+  .exchange .title { text-align: center; font-family: var(--mono); font-size: 10px; letter-spacing: 3px; color: var(--muted); margin-bottom: 10px; }
+  .exchange .line { display: grid; grid-template-columns: 70px 1fr; gap: 12px; margin: 6px 0; line-height: 1.35; }
+  .exchange .who { font-family: var(--mono); font-size: 11px; letter-spacing: 2px; color: var(--muted); padding-top: 3px; text-align: right; }
+  .exchange .jv .who { color: var(--cyan); }
+  .exchange .jv .msg { color: #fff; }
+  .ask { display: flex; gap: 10px; margin-top: 16px; }
+  .ask input {
+    flex: 1; background: rgba(8,22,34,0.7); border: 1px solid var(--line); color: var(--text);
+    font-family: var(--mono); font-size: 13px; padding: 9px 12px; outline: none;
+  }
+  .ask input:focus { border-color: var(--cyan); }
+  .ask button {
+    background: transparent; border: 1px solid var(--cyan); color: var(--cyan); font-family: var(--display);
+    font-size: 11px; letter-spacing: 2px; padding: 0 16px; cursor: pointer;
+  }
+  .ask button:hover { background: rgba(25,195,255,0.12); }
+  .chat { max-height: 30vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 4px 2px; }
+  .bubble { max-width: 82%; padding: 8px 12px; font-size: 15px; line-height: 1.35; border: 1px solid var(--line); white-space: pre-wrap; }
+  .bubble .who { font-family: var(--mono); font-size: 9px; letter-spacing: 2px; color: var(--muted); margin-bottom: 2px; }
+  .bubble.you { align-self: flex-end; background: rgba(25,195,255,0.14); border-color: var(--cyan-dim); }
+  .bubble.jarvis { align-self: flex-start; background: rgba(8,22,34,0.8); }
+  .receipt { align-self: flex-end; font-family: var(--mono); font-size: 10px; color: var(--cyan); margin-top: -2px; }
+  .msg-action { align-self: center; font-family: var(--mono); font-size: 11px; color: var(--green); }
+  .typing span { display: inline-block; width: 6px; height: 6px; margin: 0 2px; background: var(--cyan); border-radius: 50%; animation: blink 1s infinite; }
+  .typing span:nth-child(2) { animation-delay: .2s; } .typing span:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .lang { display: inline-block; margin-top: 8px; font-family: var(--mono); font-size: 11px; letter-spacing: 2px; color: var(--muted); }
+  .lang select { background: rgba(8,22,34,0.9); color: var(--cyan); border: 1px solid var(--line); font-family: var(--mono); font-size: 12px; padding: 4px 6px; margin-left: 6px; max-width: 170px; }
+  .lang select:focus { outline: 1px solid var(--cyan); }
+  .confirm { margin-top: 16px; border: 1px solid var(--yellow); background: rgba(255,210,63,0.06); padding: 12px 14px; }
+  .confirm-text { font-family: var(--mono); font-size: 13px; color: var(--yellow); white-space: pre-wrap; margin-bottom: 10px; }
+  .confirm-btns { display: flex; gap: 10px; }
+  .confirm-btns button { flex: 1; background: transparent; font-family: var(--display); font-size: 11px; letter-spacing: 2px; padding: 8px; cursor: pointer; border: 1px solid; }
+  .confirm-btns .yes { color: var(--green); border-color: var(--green); }
+  .confirm-btns .no { color: var(--red); border-color: var(--red); }
+  body.confirm { --cyan: #ffd23f; --cyan-dim: rgba(255,210,63,0.55); --line: rgba(255,210,63,0.3); }
+  body.acting .spin-cw, body.acting .spin-ccw { animation-duration: calc(var(--d) / 4); }
+  .hint { text-align: center; font-family: var(--mono); font-size: 10px; letter-spacing: 2px; color: var(--muted); margin-top: 10px; }
+  .offline { color: var(--red) !important; }
+
+  @media (max-width: 860px) {
+    body { overflow: auto; }
+    .hud { grid-template-columns: 1fr; height: auto; padding: 16px; }
+    .status-bar, .clock { justify-self: start; }
+    .reactor { width: min(80vw, 420px); }
+  }
+</style>
+</head>
+<body class="idle">
+<div class="hud">
+  <!-- top bar -->
+  <div class="brand"><span class="dot"></span><span id="title">J.A.R.V.I.S.</span></div>
+  <div class="status-bar"><span class="live" id="statusTop">STANDBY</span><span class="timer" id="sessionTop">SESSION 00:00:00</span></div>
+  <div class="clock">
+    <div><span class="time" id="time">--:--</span><span class="ampm" id="ampm"></span><span class="date" id="date"></span></div>
+    <div class="wx" id="wx"></div>
+    <div class="wx" id="battery"></div>
+    <label class="lang">LANGUAGE <select id="lang" aria-label="Language JARVIS speaks"></select></label>
+  </div>
+
+  <!-- left column -->
+  <div class="col">
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title">TODAY</span><span class="panel-tag">FOCUS · TASKS</span></div>
+      <div class="focus" id="focus"></div>
+      <div id="tasks"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title">NOTIFICATIONS</span><span class="panel-tag">LATEST 5</span></div>
+      <div id="notifs"></div>
+    </div>
+    <div class="panel grow">
+      <div class="panel-head"><span class="panel-title">SCHEDULE</span><span class="panel-tag" id="calTag">CALENDAR</span></div>
+      <div id="calendar"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title">REMINDERS</span><span class="panel-tag" id="remTag"></span></div>
+      <div id="reminders"></div>
+    </div>
+  </div>
+
+  <!-- center -->
+  <div class="center">
+    <div class="reactor" id="reactor" title="Click (or press Space) to talk">
+      <svg viewBox="0 0 600 600" aria-hidden="true">
+        <!-- tick ring -->
+        <g class="ring spin-cw" style="--d:120s" stroke-width="2" opacity=".35">
+          <circle cx="300" cy="300" r="290" stroke-dasharray="1 17.2"/>
+        </g>
+        <!-- outer bright arcs -->
+        <g class="ring spin-cw glow" style="--d:40s" stroke-width="5">
+          <circle cx="300" cy="300" r="262" stroke-dasharray="360 1286" stroke-linecap="round"/>
+          <circle cx="300" cy="300" r="262" stroke-dasharray="180 1466" stroke-dashoffset="-820" stroke-linecap="round"/>
+        </g>
+        <!-- dashed ring -->
+        <g class="ring spin-ccw" style="--d:60s" stroke-width="8" opacity=".75">
+          <circle cx="300" cy="300" r="232" stroke-dasharray="14 10"/>
+        </g>
+        <!-- thin ring -->
+        <circle cx="300" cy="300" r="214" class="ring" stroke-width="1" opacity=".4"/>
+        <!-- segmented ring -->
+        <g class="ring spin-cw" style="--d:25s" stroke-width="10" opacity=".9">
+          <circle cx="300" cy="300" r="195" stroke-dasharray="40 14 8 14 70 30"/>
+        </g>
+        <!-- inner arcs -->
+        <g class="ring spin-ccw glow" style="--d:18s" stroke-width="4">
+          <circle cx="300" cy="300" r="165" stroke-dasharray="200 840" stroke-linecap="round"/>
+          <circle cx="300" cy="300" r="165" stroke-dasharray="120 920" stroke-dashoffset="-520" stroke-linecap="round"/>
+        </g>
+        <g class="ring spin-cw" style="--d:90s" stroke-width="2" opacity=".5">
+          <circle cx="300" cy="300" r="145" stroke-dasharray="4 6"/>
+        </g>
+        <!-- core -->
+        <circle cx="300" cy="300" r="118" class="ring glow" stroke-width="3"/>
+        <circle cx="300" cy="300" r="104" class="ring" stroke-width="1" opacity=".5"/>
+        <circle cx="300" cy="300" r="104" fill="rgba(25,195,255,0.05)" stroke="none"/>
+        <!-- degree labels -->
+        <g font-family="Share Tech Mono, monospace" font-size="11" fill="#5d8aa3" text-anchor="middle">
+          <text x="300" y="4">000°</text><text x="600" y="304">090°</text>
+          <text x="300" y="604">180°</text><text x="0" y="304">270°</text>
+        </g>
+      </svg>
+      <div class="core-label">
+        <div class="state" id="stateLabel">STANDBY</div>
+        <div class="sub" id="sessionCore">SESSION 00:00:00</div>
+      </div>
+    </div>
+
+    <div class="exchange">
+      <div class="chat" id="chat"></div>
+      <div class="confirm" id="confirmBar" style="display:none">
+        <div class="confirm-text" id="confirmText"></div>
+        <div class="confirm-btns">
+          <button type="button" class="yes" onclick="answer(true)">SEND</button>
+          <button type="button" class="no" onclick="answer(false)">CANCEL</button>
+        </div>
+      </div>
+      <form class="ask" id="askForm">
+        <input id="askInput" placeholder="Type to JARVIS..." autocomplete="off">
+        <button type="submit">SEND</button>
+      </form>
+      <div class="hint" id="wakeHint">SPACE OR CLICK THE CORE TO TALK</div>
+    </div>
+  </div>
+
+  <!-- right column -->
+  <div class="col">
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title">TEXTS</span><span class="panel-tag" id="imTag">UNREAD</span></div>
+      <div id="imessages"></div>
+    </div>
+    <div class="panel grow">
+      <div class="panel-head"><span class="panel-title">INBOX</span><span class="panel-tag" id="mailTag">UNREAD</span></div>
+      <div id="mail"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title" id="pipeTitle">PROJECTS</span><span class="panel-tag" id="pipeTag"></span></div>
+      <div id="pipeline"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title" id="goalTitle">GOAL</span><span class="panel-tag">TRACKER</span></div>
+      <div id="goal"></div>
+      <div class="progress"><i id="goalBar" style="width:0"></i></div>
+      <div class="progress-label"><span id="goalSteps"></span><span id="goalPct"></span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (n) => typeof n === "number" ? n.toLocaleString() : esc(n);
+
+const STATE_TEXT = { idle: "STANDBY", checking: "STANDBY", listening: "ALERT", transcribing: "PROCESSING", thinking: "THINKING", speaking: "SPEAKING", acting: "WORKING", confirm: "CONFIRM?", error: "ERROR", offline: "OFFLINE" };
+const BADGE = { pitched: "yellow", pending: "yellow", building: "yellow", in: "yellow", scheduled: "cyan", active: "green", live: "green", released: "green", done: "green", confirmed: "green", declined: "red", cancelled: "red", paused: "red" };
+
+let lastDataJson = "";
+let uptimeBase = 0, uptimeAt = Date.now();
+
+function hms(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const h = String(Math.floor(sec / 3600)).padStart(2, "0");
+  const m = String(Math.floor(sec % 3600 / 60)).padStart(2, "0");
+  const s = String(sec % 60).padStart(2, "0");
+  return `${h}:${m}:${s}`;
+}
+
+function checks(items) {
+  return (items || []).map(t => {
+    const o = typeof t === "string" ? { text: t } : t;
+    return `<div class="check ${o.done ? "done" : ""}">${o.progress ? `<span class="frac">${esc(o.progress)}</span>` : `<span class="box"></span>`}<span class="txt">${esc(o.text)}</span></div>`;
+  }).join("");
+}
+
+let langKey = "";
+function renderLanguage(l) {
+  if (!l || document.activeElement === $("lang")) return;
+  const key = l.current + l.options.length;
+  if (key === langKey) return;
+  langKey = key;
+  const names = l.current === "auto" || l.options.includes(l.current) ? l.options : [...l.options, l.current];
+  $("lang").innerHTML = `<option value="auto">Auto (match me)</option>` +
+    names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("") + `<option value="__other">Other…</option>`;
+  $("lang").value = l.current;
+}
+$("lang").addEventListener("change", async () => {
+  let name = $("lang").value;
+  if (name === "__other") name = (prompt("Type any language, e.g. Nepali or Tagalog") || "").trim();
+  $("lang").blur();
+  langKey = "";
+  if (name) await fetch("/language", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language: name }) }).catch(() => {});
+  poll();
+});
+
+let chatKey = "";
+function renderChat(chat, status) {
+  const busy = ["thinking", "acting", "transcribing"].includes(status);
+  const key = chat.length + "|" + (chat.at(-1)?.text || "") + "|" + busy;
+  if (key === chatKey) return;
+  chatKey = key;
+  const box = $("chat");
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  let lastYou = -1; chat.forEach((m, i) => { if (m.role === "you") lastYou = i; });
+  box.innerHTML = chat.map((m, i) => {
+    if (m.role === "action") return `<div class="msg-action">${esc(m.text)}</div>`;
+    const receipt = m.role === "you" && i === lastYou ? `<div class="receipt">Sent ✓ · ${esc(m.time)}</div>` : "";
+    return `<div class="bubble ${m.role}"><div class="who">${m.role === "you" ? "YOU" : "JARVIS"}</div>${esc(m.text)}</div>${receipt}`;
+  }).join("") + (busy ? `<div class="bubble jarvis typing"><span></span><span></span><span></span></div>` : "");
+  if (nearBottom || busy) box.scrollTop = box.scrollHeight;
+}
+
+function renderLive(L) {
+  L = L || {}; const err = L.errors || {};
+  const empty = (t) => `<div class="stat-note">${esc(t)}</div>`;
+  const cal = L.calendar || [];
+  $("calTag").textContent = L.updated ? "UPDATED " + L.updated : "CALENDAR";
+  $("calendar").innerHTML = cal.length ? cal.map(e => `<div class="row"><span>${esc(e.title)}</span><span class="badge cyan">${esc(e.when)}</span></div>`).join("")
+    : empty(err.calendar ? "Calendar: " + err.calendar : L.updated ? "Nothing else today or tomorrow." : "Loading…");
+  const rem = L.reminders || [];
+  $("remTag").textContent = rem.length ? rem.length + " OPEN" : "";
+  $("reminders").innerHTML = rem.length ? rem.map(r => `<div class="check"><span class="box"></span><span class="txt">${esc(r.title)}${r.when ? ` <span class="badge ${r.when === "Overdue" ? "red" : "yellow"}">${esc(r.when)}</span>` : ""}</span></div>`).join("")
+    : empty(err.reminders ? "Reminders: " + err.reminders : L.updated ? "All clear." : "Loading…");
+  const m = L.mail;
+  if (m) {
+    $("mailTag").textContent = m.unread + " UNREAD";
+    $("mail").innerHTML = (m.latest || []).map(x =>
+      `<div class="row" style="display:block"><div class="clip" style="font-weight:600">${esc(x.from)}</div><div class="stat-note clip" style="margin:0">${esc(x.subject)}</div></div>`).join("");
+  } else {
+    $("mailTag").textContent = "UNREAD";
+    $("mail").innerHTML = empty(err.mail || "Loading…");
+  }
+  const nf = L.notifications;
+  $("notifs").innerHTML = nf ? (nf.length ? nf.map(n =>
+      `<div class="row" style="display:block"><div class="clip"><span class="badge cyan">${esc(n.app)}</span> <span style="font-weight:600">${esc(n.title)}</span> <span class="stat-note">${esc(n.when)}</span></div><div class="stat-note clip" style="margin:0">${esc(n.body)}</div></div>`).join("") : empty("No notifications."))
+    : empty(err.notifications || "Loading…");
+  const im = L.imessages;
+  $("imTag").textContent = im ? im.unread + " UNREAD" : "UNREAD";
+  $("imessages").innerHTML = im ? (im.latest.length ? im.latest.map(x =>
+      `<div class="row" style="display:block"><div class="clip" style="font-weight:600">${esc(x.from)} <span class="stat-note">${esc(x.when)}</span></div><div class="stat-note clip" style="margin:0">${esc(x.text)}</div></div>`).join("") : empty("No unread texts."))
+    : empty(err.imessages || "Loading…");
+  $("battery").textContent = L.battery ? "BATTERY " + L.battery.toUpperCase() : "";
+}
+
+function renderData(d) {
+  $("title").textContent = d.title || "J.A.R.V.I.S.";
+  document.title = d.title || "JARVIS HUD";
+
+  const today = d.today || {};
+  $("focus").textContent = today.focus || "";
+  $("tasks").innerHTML = checks(today.tasks);
+
+  const p = d.pipeline || {};
+  $("pipeTitle").textContent = (p.title || "PIPELINE").toUpperCase();
+  $("pipeTag").textContent = p.tag || "";
+  $("pipeline").innerHTML = (p.items || []).map(i =>
+    `<div class="row"><span>${esc(i.name)}</span><span class="badge ${BADGE[(i.status||"").toLowerCase().split(/\W/)[0]] || "cyan"}">${esc(i.status)}</span></div>`).join("");
+
+  const g = d.goal || {};
+  $("goalTitle").textContent = (g.title || "BIG GOAL").toUpperCase();
+  const steps = g.steps || [];
+  $("goal").innerHTML = checks(steps);
+  const done = steps.filter(s => s.done).length;
+  const pct = steps.length ? Math.round(done / steps.length * 100) : 0;
+  $("goalBar").style.width = pct + "%";
+  $("goalSteps").textContent = `${done} OF ${steps.length} STEPS`;
+  $("goalPct").textContent = pct + "%";
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/state", { cache: "no-store" });
+    const s = await r.json();
+    if (window.hudVersion && s.hud_version && s.hud_version !== window.hudVersion) { location.reload(); return; }
+    window.hudVersion = s.hud_version;
+    const st = s.status || "idle";
+    document.body.className = st;
+    const label = STATE_TEXT[st] || st.toUpperCase();
+    $("stateLabel").textContent = label;
+    $("statusTop").textContent = label;
+    $("statusTop").classList.remove("offline");
+    renderChat(s.chat || [], s.status);
+    renderLanguage(s.language);
+    const pend = s.pending;
+    $("confirmBar").style.display = pend ? "" : "none";
+    if (pend) $("confirmText").textContent = pend;
+    $("wakeHint").textContent = s.wake_word ? "SAY “JARVIS” · TALK OVER IT TO INTERRUPT · ESC TO STOP" : "SPACE OR CLICK THE CORE TO TALK";
+    uptimeBase = s.uptime || 0; uptimeAt = Date.now();
+    renderLive(s.live);
+    const dj = JSON.stringify(s.data || {});
+    if (dj !== lastDataJson) {
+      lastDataJson = dj;
+      renderData(s.data || {});
+      loadWeather(s.data?.weather);
+    }
+  } catch {
+    document.body.className = "offline";
+    $("stateLabel").textContent = "OFFLINE";
+    $("statusTop").textContent = "OFFLINE";
+    $("statusTop").classList.add("offline");
+  }
+}
+
+function tick() {
+  const now = new Date();
+  let h = now.getHours();
+  const ampm = h >= 12 ? "PM" : "AM";
+  h = h % 12 || 12;
+  $("time").textContent = `${h}:${String(now.getMinutes()).padStart(2, "0")}`;
+  $("ampm").textContent = ampm;
+  $("date").textContent = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }).toUpperCase().replace(/,/g, " ·");
+  const t = "SESSION " + hms(uptimeBase + (Date.now() - uptimeAt) / 1000);
+  $("sessionTop").textContent = t;
+  $("sessionCore").textContent = t;
+}
+
+const WX = { 0: "CLEAR", 1: "MOSTLY CLEAR", 2: "PARTLY CLOUDY", 3: "OVERCAST", 45: "FOG", 48: "FOG", 51: "DRIZZLE", 53: "DRIZZLE", 55: "DRIZZLE",
+  61: "RAIN", 63: "RAIN", 65: "HEAVY RAIN", 71: "SNOW", 73: "SNOW", 75: "HEAVY SNOW", 80: "SHOWERS", 81: "SHOWERS", 82: "HEAVY SHOWERS", 95: "THUNDERSTORM" };
+let wxTimer = null;
+async function loadWeather(w) {
+  clearTimeout(wxTimer);
+  if (!w || w.lat == null || w.lon == null) { $("wx").textContent = ""; return; }
+  try {
+    const unit = (w.unit || "fahrenheit").toLowerCase();
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${w.lat}&longitude=${w.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=${unit}&timezone=auto&forecast_days=1`;
+    const j = await (await fetch(u)).json();
+    const r = Math.round;
+    $("wx").textContent = `${r(j.current.temperature_2m)}° · ${WX[j.current.weather_code] || "—"} · H ${r(j.daily.temperature_2m_max[0])}° L ${r(j.daily.temperature_2m_min[0])}°`;
+  } catch { $("wx").textContent = ""; }
+  wxTimer = setTimeout(() => loadWeather(w), 15 * 60 * 1000);
+}
+
+function talk() { fetch("/talk", { method: "POST" }).catch(() => {}); }
+function answer(yes) {
+  fetch("/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ yes }) }).catch(() => {});
+}
+$("reactor").addEventListener("click", talk);
+document.addEventListener("keydown", (e) => {
+  if (e.code === "Space" && document.activeElement !== $("askInput")) { e.preventDefault(); talk(); }
+  if (e.code === "Escape") fetch("/stop", { method: "POST" }).catch(() => {});
+});
+$("askForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("askInput").value.trim();
+  if (!text) return;
+  $("askInput").value = "";
+  $("chat").insertAdjacentHTML("beforeend", `<div class="bubble you"><div class="who">YOU</div>${esc(text)}</div><div class="receipt">Sending…</div>`);
+  $("chat").scrollTop = $("chat").scrollHeight;
+  chatKey = "";
+  fetch("/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) })
+    .then(poll).catch(() => {});
+});
+
+tick(); poll();
+setInterval(tick, 1000);
+setInterval(poll, 400);
+</script>
+</body>
+</html>
